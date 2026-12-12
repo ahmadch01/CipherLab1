@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CipherLab - Porta, Baconian, Four-Square and Trifid</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1c2230; --muted:#5b6475; --accent:#1f5eff; --line:#dfe3ea; --code:#0f172a; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0f1218; --card:#171c26; --text:#e8ebf2; --muted:#9aa4b8; --accent:#6e9bff; --line:#2a3242; --code:#05070b; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.55; }
+  header { padding:28px 20px 8px; max-width:980px; margin:auto; }
+  header h1 { margin:0 0 4px; font-size:1.7rem; }
+  header p { margin:0; color:var(--muted); }
+  nav { max-width:980px; margin:16px auto 0; padding:0 20px; display:flex; gap:8px; flex-wrap:wrap; }
+  nav button { padding:9px 16px; border:1px solid var(--line); background:var(--card); color:var(--text); border-radius:8px; cursor:pointer; font-size:.95rem; }
+  nav button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  main { max-width:980px; margin:16px auto 60px; padding:0 20px; display:grid; gap:16px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px 20px; }
+  h2 { margin:0 0 10px; font-size:1.15rem; }
+  h3 { margin:14px 0 4px; font-size:1rem; color:var(--accent); }
+  ul { margin:4px 0 0; padding-left:20px; }
+  li { margin:3px 0; }
+  label { display:block; font-size:.85rem; color:var(--muted); margin:10px 0 4px; }
+  input, select, textarea { width:100%; padding:9px 10px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--text); font:inherit; }
+  textarea { min-height:80px; font-family:ui-monospace,Consolas,monospace; }
+  .row { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; }
+  .actions { display:flex; gap:8px; margin-top:14px; flex-wrap:wrap; }
+  .actions button { padding:9px 18px; border:0; border-radius:8px; cursor:pointer; font-size:.95rem; background:var(--accent); color:#fff; }
+  .actions button.alt { background:transparent; color:var(--text); border:1px solid var(--line); }
+  pre { background:var(--code); color:#d7e3ff; padding:12px; border-radius:8px; white-space:pre-wrap; word-break:break-all; margin:8px 0 0; font-size:.9rem; min-height:44px; }
+  .err { color:#ff6b6b; }
+  .bars { display:flex; align-items:flex-end; gap:3px; height:90px; margin-top:8px; }
+  .bar { flex:1; background:var(--accent); min-height:1px; border-radius:2px 2px 0 0; position:relative; }
+  .bar span { position:absolute; bottom:-16px; left:50%; transform:translateX(-50%); font-size:.62rem; color:var(--muted); }
+  .stat { color:var(--muted); font-size:.88rem; margin-top:22px; }
+  footer { text-align:center; color:var(--muted); font-size:.85rem; padding-bottom:30px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>CipherLab</h1>
+  <p>InfoSec project - study, run and attack four classical ciphers. Encryption and attacks run in Java on the server.</p>
+</header>
+<nav id="tabs"></nav>
+<main>
+  <section id="theory"></section>
+  <section>
+    <h2>Try it</h2>
+    <div class="row">
+      <div><label>Mode</label>
+        <select id="mode"></select></div>
+      <div id="k1box"><label id="k1label">Key</label><input id="key1"></div>
+      <div id="k2box"><label>Key 2</label><input id="key2"></div>
+      <div id="pbox"><label>Period (block size)</label><input id="period" type="number" min="1" max="100" value="5"></div>
+      <div id="vbox"><label>Variant</label>
+        <select id="variant"><option value="26">26-letter (every letter unique)</option><option value="24">24-letter (I=J, U=V, classic)</option></select></div>
+    </div>
+    <label id="tlabel">Text</label>
+    <textarea id="text"></textarea>
+    <div class="actions">
+      <button id="run">Run</button>
+      <button class="alt" id="swap">Use output as input</button>
+      <button class="alt" id="sample">Load sample</button>
+    </div>
+    <pre id="out">Output appears here.</pre>
+  </section>
+  <section>
+    <h2>Ciphertext analysis</h2>
+    <div class="stat" id="ic" style="margin-top:0"></div>
+    <div class="bars" id="bars"></div>
+    <div class="stat">Index of coincidence (IC): English is about 0.067, random text is about 0.038. A flat bar chart and a low IC mean the cipher has hidden the letter frequencies of the plaintext.</div>
+  </section>
+</main>
+<footer>Built with Java (com.sun.net.httpserver) - no external libraries</footer>
+
+<script>
+const C = {
+ porta: {
+  name: "Porta", keys: 1, keyLabel: "Key (letters)", reciprocal: true,
+  sample: {text:"THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG AND THEN RUNS AWAY FROM THE FOREST", key1:"SECRET"},
+  how: ["Invented by Giovanni Battista della Porta in 1563. It is a polyalphabetic substitution cipher that uses 13 alphabets.",
+        "Key letters are taken in pairs (A/B, C/D, ... Y/Z), so each pair selects one of the 13 alphabets. The key repeats along the message.",
+        "Letters A-M are shifted into N-Z and letters N-Z are shifted back into A-M, by an amount set by the key letter.",
+        "The cipher is reciprocal: running the same operation on the ciphertext returns the plaintext, so there is no separate decrypt algorithm."],
+  limits: ["Only 13 distinct alphabets, since the key letters A and B behave identically, and so on.",
+           "A plaintext letter in A-M always encrypts to N-Z (and the other way round). This leaks information.",
+           "The key repeats, so every n-th letter uses the same substitution (n = key length).",
+           "No diffusion: one plaintext letter affects exactly one ciphertext letter."],
+  attacks: ["Kasiski examination and index of coincidence to find the key length.",
+            "Once the length is known, each column is a simple reciprocal substitution and falls to frequency analysis.",
+            "Brute force on short keys and dictionary attack on keyword keys (try it below).",
+            "Known-plaintext attack: matching known plaintext against the ciphertext reveals the key letter pairs directly."],
+  counter: ["Use a key as long as the message that is random and never reused (one-time pad).",
+            "Avoid short or dictionary keys.",
+            "Do not rely on it for real data; use AES-GCM or ChaCha20-Poly1305 instead.",
+            "Autokey variants (key extended with the plaintext) hide the key period."],
+  uses: ["Historically used in diplomatic and military correspondence from the 16th century onward.",
+         "Today it is only used for teaching polyalphabetic ciphers and for puzzle competitions.",
+         "Its reciprocal idea lives on in modern designs, for example XOR stream ciphers where encrypt = decrypt."]
+ },
+ bacon: {
+  name: "Baconian", keys: 0, sample: {text:"MEET ME AT NOON", cipher:"ABABBAABAAA"},
+  how: ["Invented by Francis Bacon in 1605. Each letter is replaced by a group of five symbols, A or B (a 5-bit binary code).",
+        "Two variants: the 26-letter version gives every letter its own code; the classic 24-letter version merges I/J and U/V.",
+        "Bacon's original idea was steganography: the A/B pattern is hidden in the text by using two typefaces, so the message hides inside an innocent cover text.",
+        "It is a precursor of modern binary encoding, where characters become fixed-length bit strings."],
+  limits: ["There is no secret key in the basic form. Anyone who knows the scheme can decode it.",
+          "It is a fixed monoalphabetic substitution: the same letter always gives the same 5-symbol group.",
+          "The text becomes 5 times longer.",
+          "The cover-text version needs a carrier with two visibly different forms, which can look suspicious."],
+  attacks: ["Recognise the two-symbol pattern in groups of five, then decode it. Only A/B swapped is left to guess.",
+            "Frequency analysis on the 5-symbol groups, exactly like a simple substitution cipher.",
+            "Known-plaintext attack to find a secret mapping if one was used.",
+            "Steganalysis: look for odd font, case or spelling patterns in the cover text."],
+  counter: ["Encrypt the message with a strong cipher first, then encode, so the pattern holds only random-looking data.",
+            "Use a secret code table instead of the public alphabet order.",
+            "Use a natural cover text with no visible formatting pattern.",
+            "Do not use it as the only protection."],
+  uses: ["Historical steganography and secret writing in the 17th century.",
+         "The same idea of mapping symbols to fixed bit groups is used in ASCII, Base64 and similar encodings (these are encodings, not encryption).",
+         "Modern text steganography (hiding bits in whitespace or case) follows the same principle.",
+         "Puzzle games and escape rooms."]
+ },
+ foursquare: {
+  name: "Four-Square", keys: 2, keyLabel: "Key 1 (top-right square)", sample: {text:"HELP ME OBI WAN KENOBI", key1:"EXAMPLE", key2:"KEYWORD"},
+  how: ["Invented by Felix Delastelle in 1902. It encrypts pairs of letters (digraphs) using four 5x5 squares.",
+        "The top-left and bottom-right squares are the plain alphabet (J merged into I). The top-right and bottom-left squares are built from two keywords.",
+        "For a pair: find the first letter in the top-left square and the second in the bottom-right. The rectangle they make gives the ciphertext letters in the other two squares.",
+        "Odd-length messages are padded with X."],
+  limits: ["J is merged into I and numbers or punctuation are lost.",
+           "It works on pairs, so there are still 25x25 digraph patterns that statistics can reveal on long texts.",
+           "Keyword-built squares are far weaker than random squares.",
+           "The same plaintext pair always gives the same ciphertext pair."],
+  attacks: ["Digraph frequency analysis on a long ciphertext.",
+            "Known-plaintext attack: each known pair pins down relations between the two squares.",
+            "Hill-climbing and simulated annealing on the square layouts, the usual practical break.",
+            "Dictionary attack on the keywords (try it below). The full key space is about (25!)^2, so plain brute force is impossible."],
+  counter: ["Use random square layouts, not keywords, and keep them long and secret.",
+            "Change the key often and keep messages short.",
+            "Remove known headers and predictable text before encrypting.",
+            "For anything real use a modern cipher such as AES."],
+  uses: ["Historical manual field cipher of the early 20th century, an upgrade over Playfair.",
+         "Used in cryptography courses to show digraph ciphers and key-square construction.",
+         "A regular type in puzzle contests such as the American Cryptogram Association."]
+ },
+ trifid: {
+  name: "Trifid", keys: 1, keyLabel: "Key (letters)", period: true, sample: {text:"THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG AND THEN RUNS AWAY FROM THE FOREST", key1:"FELIX", period:"5"},
+  how: ["Invented by Felix Delastelle in 1901. It combines fractionation with transposition.",
+        "The 26 letters plus a '.' fill a 3x3x3 cube (27 cells) in an order set by the keyword. Each letter becomes three digits: layer, row and column.",
+        "The message is cut into blocks of a chosen period. In each block the digits are written in three rows, then read out three at a time and converted back to letters.",
+        "Because each ciphertext letter mixes digits of three different plaintext letters, one change spreads to three letters (diffusion)."],
+  limits: ["The 27-symbol alphabet adds a '.', and only letters are handled here.",
+           "Short periods repeat patterns; the strength depends mostly on the period.",
+           "Keyword-built cubes are weaker than random cubes.",
+           "Block structure leaks the period."],
+  attacks: ["Try periods one by one and look at statistics.",
+            "Known-plaintext attacks make it possible to rebuild the cube.",
+            "Hill-climbing on the cube layout.",
+            "Dictionary attack on keyword and period (try it below)."],
+  counter: ["Use a long period, ideally the whole message as one block.",
+            "Use a random cube, not a keyword.",
+            "Avoid predictable starts such as greetings.",
+            "Use modern ciphers for real security."],
+  uses: ["Historical field cipher from the early 20th century.",
+         "Teaching tool for fractionation and diffusion, ideas that appear in modern block ciphers.",
+         "Puzzle contests (ACA)."]
+ }
+};
+
+let current = "porta";
+const $ = id => document.getElementById(id);
+
+function list(items){ return "<ul>" + items.map(i => "<li>" + i + "</li>").join("") + "</ul>"; }
+
+function show(name){
+  current = name; const c = C[name];
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.c === name));
+  $("theory").innerHTML = "<h2>" + c.name + " cipher</h2><h3>How the algorithm works</h3>" + list(c.how) +
+    "<h3>Limitations and drawbacks</h3>" + list(c.limits) + "<h3>Attacks</h3>" + list(c.attacks) +
+    "<h3>Countermeasures</h3>" + list(c.counter) + "<h3>Real-life applications</h3>" + list(c.uses);
+  const modes = c.reciprocal ? [["encrypt","Encrypt / Decrypt (same operation)"],["attack","Attack (no key)"]]
+                             : [["encrypt","Encrypt"],["decrypt","Decrypt"],["attack","Attack (no key)"]];
+  $("mode").innerHTML = modes.map(m => "<option value='" + m[0] + "'>" + m[1] + "</option>").join("");
+  $("k1box").style.display = c.keys >= 1 ? "" : "none";
+  $("k2box").style.display = c.keys >= 2 ? "" : "none";
+  $("pbox").style.display = c.period ? "" : "none";
+  $("vbox").style.display = name === "bacon" ? "" : "none";
+  if (c.keys >= 1) $("k1label").textContent = c.keyLabel;
+  $("out").textContent = "Output appears here.";
+  loadSample(); analyse("");
+}
+
+function loadSample(){
+  const s = C[current].sample;
+  $("text").value = s.text; $("key1").value = s.key1 || ""; $("key2").value = s.key2 || "";
+  if (s.period) $("period").value = s.period;
+}
+
+function analyse(t){
+  const letters = t.toUpperCase().replace(/[^A-Z]/g, "");
+  const n = letters.length, f = new Array(26).fill(0);
+  for (const ch of letters) f[ch.charCodeAt(0) - 65]++;
+  let ic = 0; if (n > 1) ic = f.reduce((s, x) => s + x * (x - 1), 0) / (n * (n - 1));
+  $("ic").textContent = n ? "Letters: " + n + "   |   IC = " + ic.toFixed(4) : "Run a cipher to see the letter frequencies of the output.";
+  const max = Math.max(1, ...f);
+  $("bars").innerHTML = f.map((x, i) => "<div class='bar' style='height:" + (x / max * 100) + "%'><span>" + String.fromCharCode(65 + i) + "</span></div>").join("");
+}
+
+async function run(){
+  const mode = $("mode").value;
+  const body = new URLSearchParams({
+    cipher: current, mode, text: $("text").value, key1: $("key1").value, key2: $("key2").value,
+    period: $("period").value, variant: $("variant").value
+  });
+  $("out").classList.remove("err"); $("out").textContent = "Working...";
+  try {
+    const r = await fetch("/api/run", {method: "POST", body});
+    const d = await r.json();
+    if (d.error) { $("out").classList.add("err"); $("out").textContent = d.error; return; }
+    $("out").textContent = d.output;
+    if (mode !== "attack") analyse(d.output);
+  } catch (e) { $("out").classList.add("err"); $("out").textContent = "Could not reach the server."; }
+}
+
+Object.keys(C).forEach(k => {
+  const b = document.createElement("button"); b.textContent = C[k].name; b.dataset.c = k;
+  b.onclick = () => show(k); $("tabs").appendChild(b);
+});
+$("run").onclick = run;
+$("sample").onclick = loadSample;
+$("swap").onclick = () => { const o = $("out").textContent; if (o && !o.startsWith("Output")) $("text").value = o; };
+show("porta");
+</script>
+</body>
+</html>
